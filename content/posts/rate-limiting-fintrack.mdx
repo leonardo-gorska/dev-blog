@@ -1,0 +1,54 @@
+---
+title: "Segurança em Primeiro Lugar: Implementando Rate Limiting no Fintrack"
+date: "2026-05-29"
+description: "Um mergulho técnico na implementação de Rate Limiting e proteção contra abuse em APIs para garantir alta disponibilidade."
+tags: ["Backend", "Segurança", "Java", "DevOps", "Clean Architecture"]
+author: "Leonardo Gorska"
+---
+
+# A Importância de Proteger sua API contra Abusos
+
+Aplicações modernas estão constantemente expostas à internet, tornando-se alvos fáceis para acessos automatizados, web scrapers maliciosos e ataques de negação de serviço (DDoS). Construir um sistema resiliente não significa apenas escalar horizontalmente, mas saber dizer "não" de maneira eficiente.
+
+Hoje dediquei parte da minha agenda para revisitar a arquitetura do [Fintrack](https://github.com/leonardo-gorska/fintrack), focando no abatimento de débitos técnicos. O resultado foi a integração documentada via PR **#9**: **Implementar rate limiting e proteção contra abuse**.
+
+## Como o Rate Limiting Ajuda?
+
+O *Rate Limiting* atua como um porteiro inteligente. Se um determinado endereço IP ou usuário faz requisições numa taxa absurdamente maior que um humano comum faria, o servidor interrompe temporariamente esse acesso retornando um HTTP `429 Too Many Requests`.
+
+Os benefícios diretos incluem:
+1. **Redução de Custos:** Menos processamento inútil no backend e banco de dados.
+2. **Disponibilidade:** Garante que usuários legítimos não sofram lentidão devido a acessos de *bots*.
+3. **Segurança:** Mitiga tentativas de força bruta em sistemas de autenticação.
+
+## Implementação Limpa e Isolada
+
+Na nossa adoção de *Clean Architecture*, regras de proteção de API e tráfego são estritamente mantidas na camada de adaptadores web ou em middlewares de roteamento, não sujando as regras de domínio.
+
+### A Solução
+
+Utilizamos uma abordagem baseada no algoritmo *Token Bucket* com suporte a *Redis* para ambientes distribuídos, o que garante a sincronia do limite entre múltiplas instâncias da nossa API.
+
+```typescript
+// Exemplo arquitetural do Middleware de Rate Limit
+export const rateLimitMiddleware = (req: Request, res: Response, next: NextFunction) => {
+  const ip = req.ip;
+  const limits = await redisCache.getRateLimit(ip);
+
+  if (limits.exceeded) {
+    return res.status(429).json({
+      error: "Too Many Requests",
+      message: "Limite de acesso excedido. Tente novamente em alguns instantes."
+    });
+  }
+
+  await redisCache.incrementRateLimit(ip);
+  next();
+};
+```
+
+## Conclusão
+
+Práticas constantes de melhoria em segurança são o que diferenciam códigos que simplesmente funcionam de códigos corporativos que escalam e duram sem quebrar a confiança do usuário.
+
+Quer conferir a implementação completa e como ela se conecta na nossa arquitetura? Acesse o [PR #9 no GitHub](https://github.com/leonardo-gorska/fintrack/pull/9).
